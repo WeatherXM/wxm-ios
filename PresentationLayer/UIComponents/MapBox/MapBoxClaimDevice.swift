@@ -140,7 +140,9 @@ private struct MapBoxClaimDevice: UIViewControllerRepresentable {
 		Coordinator(annotationPointCallback: annotationPointCallback)
 	}
 	
-    func updateUIViewController(_ controller: MapViewLocationController, context _: Context) {
+    func updateUIViewController(_ controller: MapViewLocationController, context: Context) {
+		let isDarkMode = context.environment.colorScheme == .dark
+		controller.updateStyleIfNeeded(MapBoxConstants.selectLocationStyleURI(isDarkMode: isDarkMode))
 		controller.polygonManager?.annotations = polygonPoints ?? []
 		controller.pointManager?.annotations = textPoints ?? []
 		controller.polylineManager?.annotations = polylinePoints ?? []
@@ -175,7 +177,7 @@ class MapViewLocationController: UIViewController {
     private static let ZOOM_LEVEL: CGFloat = 15
 
     let frame: CGRect
-	let styleURI: StyleURI
+	private var styleURI: StyleURI
     @Binding var location: CLLocationCoordinate2D
 	@Binding var locationPoint: CGPoint
     internal var mapView: MapView!
@@ -276,6 +278,14 @@ class MapViewLocationController: UIViewController {
 
 	@objc func didTapMap(_ tap: UITapGestureRecognizer) {
 		view.window?.endEditing(true)
+	}
+
+	func updateStyleIfNeeded(_ newStyleURI: StyleURI) {
+		guard styleURI != newStyleURI else {
+			return
+		}
+		styleURI = newStyleURI
+		mapView?.mapboxMap.loadStyle(newStyleURI)
 	}
 
     func setCenter(_ center: CLLocationCoordinate2D) {
