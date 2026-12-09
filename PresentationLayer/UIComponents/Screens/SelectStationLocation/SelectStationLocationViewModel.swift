@@ -39,8 +39,11 @@ class SelectStationLocationViewModel: ObservableObject {
 		self.deviceLocationUseCase = deviceLocationUseCase
 		self.meUseCase = meUseCase
 		self.locationViewModel = ViewModelsFactory.getLocationMapViewModel(initialCoordinate: device.location?.toCLLocationCoordinate2D())
-		self.locationViewModel.delegate = self
 		self.delegate = delegate
+		// The location view model sets its initial coordinate before the delegate is attached,
+		// so pick it up explicitly instead of leaving `selectedCoordinate` nil until the map moves.
+		self.selectedCoordinate = locationViewModel.selectedCoordinate
+		self.locationViewModel.delegate = self
 	}
 
 	func handleConfirmTap() {

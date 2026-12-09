@@ -113,9 +113,11 @@ private struct MapBoxClaimDevice: UIViewControllerRepresentable {
 	let annotationPointCallback: GenericMainActorCallback<[PolygonAnnotation]>
 
     func makeUIViewController(context: Context) -> MapViewLocationController {
+		let isDarkMode = context.environment.colorScheme == .dark
 		let controller = MapViewLocationController(frame: geometryProxyForFrameOfMapView,
 												   location: $location,
-												   locationPoint: $locationPoint)
+												   locationPoint: $locationPoint,
+												   styleURI: MapBoxConstants.selectLocationStyleURI(isDarkMode: isDarkMode))
 
 		controls.zoomInAction = { [weak controller] in
 			controller?.zoomIn()
@@ -173,6 +175,7 @@ class MapViewLocationController: UIViewController {
     private static let ZOOM_LEVEL: CGFloat = 15
 
     let frame: CGRect
+	let styleURI: StyleURI
     @Binding var location: CLLocationCoordinate2D
 	@Binding var locationPoint: CGPoint
     internal var mapView: MapView!
@@ -184,8 +187,10 @@ class MapViewLocationController: UIViewController {
 
     init(frame: CGRect,
 		 location: Binding<CLLocationCoordinate2D>,
-		 locationPoint: Binding<CGPoint>) {
+		 locationPoint: Binding<CGPoint>,
+		 styleURI: StyleURI) {
         self.frame = frame
+		self.styleURI = styleURI
         _location = location
 		_locationPoint = locationPoint
         super.init(nibName: nil, bundle: nil)
@@ -201,7 +206,8 @@ class MapViewLocationController: UIViewController {
 
         let cameraOptions = cameraSetup()
         let myMapInitOptions = MapInitOptions(
-            cameraOptions: cameraOptions
+            cameraOptions: cameraOptions,
+            styleURI: styleURI
         )
 
 		mapView = MapView(frame: .zero, mapInitOptions: myMapInitOptions)
@@ -210,6 +216,7 @@ class MapViewLocationController: UIViewController {
         mapView.ornaments.options.scaleBar.visibility = .hidden
         mapView.gestures.options.rotateEnabled = false
         mapView.gestures.options.pitchEnabled = false
+		mapView.gestures.singleTapGestureRecognizer.addTarget(self, action: #selector(didTapMap(_:)))
 
 		mapView.mapboxMap.setCamera(to: CameraOptions(zoom: 2))
 		
@@ -242,17 +249,51 @@ class MapViewLocationController: UIViewController {
 			}
 		}.store(in: &cancelablesSet)
 
+		mapView.mapboxMap.onMapLoadingError.observe { error in
+			print("Select location map loading error: \(error.message)")
+		}.store(in: &cancelablesSet)
+
 		setPolygonManagers()
 
 		setCenter(location)
     }
 
+	override func viewDidLayoutSubviews() {
+		super.viewDidLayoutSubviews()
+
+		// The pin always points to the camera center, which is the center of the map view.
+		// Keep it there even if the map never reports loaded/idle (e.g. the style fails to load),
+		// otherwise it stays at its initial `.zero` position.
+		let center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+		guard abs(locationPoint.x - center.x) > 0.5 || abs(locationPoint.y - center.y) > 0.5 else {
+			return
+		}
+
+		DispatchQueue.main.async { [weak self] in
+			self?.locationPoint = center
+		}
+	}
+
+	@objc func didTapMap(_ tap: UITapGestureRecognizer) {
+		view.window?.endEditing(true)
+	}
+
     func setCenter(_ center: CLLocationCoordinate2D) {
+		// Update the selected location right away, do not rely solely on `onMapIdle`
+		// which may fire late, or never if the map fails to load.
+		if !(location == center) {
+			location = center
+		}
+
+		guard let mapView else {
+			return
+		}
+
         if mapView.mapboxMap.cameraState.center == center {
             return
         }
 
-        mapView?.mapboxMap.setCamera(to: CameraOptions(center: center, zoom: Self.ZOOM_LEVEL))
+        mapView.mapboxMap.setCamera(to: CameraOptions(center: center, zoom: Self.ZOOM_LEVEL))
     }
 
 	func zoomIn() {

@@ -48,6 +48,7 @@ class SelectLocationMapViewModel: ObservableObject {
 	var mapControls: MapControls = .init()
 	private var cancellableSet: Set<AnyCancellable> = .init()
 	private var latestTask: Cancellable?
+	private var searchResultTask: Cancellable?
 	private var latestPointedAnnotations: [PolygonAnnotation]?
 	let useCase: DeviceLocationUseCaseApi
 	let explorerUseCase: ExplorerUseCaseApi
@@ -88,9 +89,9 @@ class SelectLocationMapViewModel: ObservableObject {
 	}
 
 	func handleSearchResultTap(result: DeviceLocationSearchResult) {
-		latestTask?.cancel()
-		latestTask = useCase.locationFromSearchResult(result).sink { [weak self] location in
-			self?.mapControls.setMapCenter?(location.coordinates.toCLLocationCoordinate2D())
+		searchResultTask?.cancel()
+		searchResultTask = useCase.locationFromSearchResult(result).sink { [weak self] location in
+			self?.updateSelection(to: location.coordinates.toCLLocationCoordinate2D(), resolvedLocation: location)
 		}
 	}
 
@@ -104,7 +105,7 @@ class SelectLocationMapViewModel: ObservableObject {
 			DispatchQueue.main.async {
 				switch result {
 					case .success(let coordinates):
-						self.mapControls.setMapCenter?(coordinates)
+						self.updateSelection(to: coordinates)
 					case .failure(let error):
 						switch error {
 							case .locationNotFound:
@@ -145,6 +146,16 @@ class SelectLocationMapViewModel: ObservableObject {
 }
 
 private extension SelectLocationMapViewModel {
+	/// Updates the selection immediately and then moves the map.
+	/// The selection must not depend on the map camera callbacks, which may fire late or never if the map fails to load.
+	func updateSelection(to coordinate: CLLocationCoordinate2D, resolvedLocation: DeviceLocation? = nil) {
+		// Drop any pending reverse geocoding for the previous coordinate
+		latestTask?.cancel()
+		selectedCoordinate = coordinate
+		selectedDeviceLocation = resolvedLocation
+		mapControls.setMapCenter?(coordinate)
+	}
+
 	func getLocationFromCoordinate() {
 		latestTask?.cancel()
 		print("selectedCoordinate: \(selectedCoordinate)" )

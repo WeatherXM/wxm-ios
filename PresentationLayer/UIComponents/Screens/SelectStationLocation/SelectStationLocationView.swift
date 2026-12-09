@@ -41,6 +41,11 @@ struct SelectStationLocationView: View {
 					}
 					.WXMCardStyle(cornerRadius: 0.0)
 					.cornerRadius(CGFloat(.cardCornerRadius), corners: [.bottomLeft, .bottomRight])
+					// Scoped to the bottom card so it cannot swallow taps on the search results list.
+					// Taps on the map dismiss the keyboard in `MapViewLocationController`.
+					.onTapGesture {
+						hideKeyboard()
+					}
 				}
 				.success(show: $viewModel.isSuccessful, obj: viewModel.successObj)
 			}
@@ -49,9 +54,6 @@ struct SelectStationLocationView: View {
 			.cornerRadius(CGFloat(.cardCornerRadius), corners: [.topLeft, .topRight])
 			.if(!viewModel.isSuccessful) { view in
 				view.wxmShadow()
-			}
-			.onTapGesture {
-				hideKeyboard()
 			}
 			.ignoresSafeArea(.keyboard, edges: .bottom)
 			.iPadMaxWidth()
