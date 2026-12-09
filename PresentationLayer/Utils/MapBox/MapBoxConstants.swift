@@ -33,6 +33,15 @@ enum MapBoxConstants {
 		return StyleURI(rawValue: style) ?? .standard
 	}
 
+	/// Style used by the claim/edit station location picker.
+	///
+	/// Always passed explicitly to `MapInitOptions`. If omitted, the SDK falls back to its own `StyleURI.standard`
+	/// constant, which in the pinned 11.6.x release points to the pre-release `mapbox-map-design/standard-rc` style
+	/// rather than a stable one. The classic styles below are versioned/frozen and match the Android app.
+	static func selectLocationStyleURI(isDarkMode: Bool) -> StyleURI {
+		isDarkMode ? .dark : .streets
+	}
+
 	static var styleURL: URL? {
 		guard let style: String = Bundle.main.getConfiguration(for: .mapBoxStyle) else {
 			return nil
